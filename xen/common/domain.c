@@ -2465,8 +2465,11 @@ void thaw_domains(void)
     struct domain *d;
 
     rcu_read_lock(&domlist_read_lock);
-    for_each_domain ( d )
+    for_each_domain ( d ) {
+        if ( is_hvm_domain(d) )
+            rtc_update_clock(d);
         domain_unpause(d);
+    }
     rcu_read_unlock(&domlist_read_lock);
 }
 
