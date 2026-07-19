@@ -1728,12 +1728,20 @@ _hidden int libxl__pci_topology_init(libxl__gc *gc,
                                      int num_devs);
 
 /* from libxl_pci */
+typedef struct libxl_pci_dev_wrap {
+    libxl_device_pci *pcis;
+    int num_devs;
+} libxl_pci_dev_wrap;
 
 _hidden void libxl__device_pci_add(libxl__egc *egc, uint32_t domid,
                                    libxl_device_pci *pci, bool starting,
                                    libxl__ao_device *aodev);
 _hidden void libxl__device_pci_destroy_all(libxl__egc *egc, uint32_t domid,
-                                           libxl__multidev *);
+                                           libxl__multidev *,
+					   libxl_pci_dev_wrap **pciw);
+_hidden int libxl__device_pci_reset(libxl__gc *gc, unsigned int domain,
+                                    unsigned int bus, unsigned int dev,
+                                    unsigned int func);
 _hidden int libxl__device_pci_setdefault(libxl__gc *gc, uint32_t domid,
                                          libxl_device_pci *pci, bool hotplug);
 _hidden bool libxl__is_igd_vga_passthru(libxl__gc *gc,
@@ -4041,6 +4049,7 @@ struct libxl__destroy_domid_state {
     libxl__devices_remove_state drs;
     libxl__destroy_devicemodel_state ddms;
     libxl__ev_child destroyer;
+    libxl_pci_dev_wrap *pciw;
     bool soft_reset;
     libxl__multidev multidev;
 };
