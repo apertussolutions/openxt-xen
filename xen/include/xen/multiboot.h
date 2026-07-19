@@ -25,7 +25,6 @@
 #define MULTIBOOT_HEADER_MAGIC         0x1BADB002
 #define MULTIBOOT_HEADER_MODS_ALIGNED  0x00000001
 #define MULTIBOOT_HEADER_WANT_MEMORY   0x00000002
-#define MULTIBOOT_HEADER_HAS_VBE       0x00000004
 #define MULTIBOOT_HEADER_HAS_ADDR      0x00010000
 
 /* The magic number passed by a Multiboot-compliant boot loader. */
@@ -42,7 +41,7 @@
 #define MBI_BIOSCONFIG (_AC(1,u) << 8)
 #define MBI_LOADERNAME (_AC(1,u) << 9)
 #define MBI_APM        (_AC(1,u) << 10)
-
+#define MBI_FRAMEBUFFER_INFO (_AC(1,u) <<12)
 #ifndef __ASSEMBLY__
 
 #include <xen/stdint.h>
@@ -105,6 +104,41 @@ struct multiboot_info {
 
     /* Valid if flags sets MBI_APM */
     uint32_t apm_table;
+
+    /* Video */
+    u32 vbe_control_info;
+    u32 vbe_mode_info;
+    u16 vbe_mode;
+    u16 vbe_interface_seg;
+    u16 vbe_interface_off;
+    u16 vbe_interface_len;
+
+    u64 framebuffer_addr;
+    u32 framebuffer_pitch;
+    u32 framebuffer_width;
+    u32 framebuffer_height;
+    u8 framebuffer_bpp;
+#define MULTIBOOT_FRAMEBUFFER_TYPE_INDEXED 0
+#define MULTIBOOT_FRAMEBUFFER_TYPE_RGB     1
+#define MULTIBOOT_FRAMEBUFFER_TYPE_EGA_TEXT     2
+    u8 framebuffer_type;
+    union
+    {
+      struct
+      {
+        u32 framebuffer_palette_addr;
+        u16 framebuffer_palette_num_colors;
+      };
+      struct
+      {
+        u8 framebuffer_red_field_position;
+        u8 framebuffer_red_mask_size;
+        u8 framebuffer_green_field_position;
+        u8 framebuffer_green_mask_size;
+        u8 framebuffer_blue_field_position;
+        u8 framebuffer_blue_mask_size;
+      };
+    };
 };
 typedef struct multiboot_info multiboot_info_t;
 
