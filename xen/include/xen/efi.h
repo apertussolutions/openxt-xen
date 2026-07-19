@@ -49,5 +49,6 @@ int efi_runtime_call(struct xenpf_efi_runtime_call *op);
 #endif
 int efi_compat_get_info(uint32_t idx, union compat_pf_efi_info *info);
 int efi_compat_runtime_call(struct compat_pf_efi_runtime_call *op);
+bool efi_secureboot_enabled(void);
 
 #endif /* __XEN_EFI_H__ */

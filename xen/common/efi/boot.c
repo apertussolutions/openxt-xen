@@ -68,8 +68,17 @@ typedef EFI_STATUS
     IN const VOID *Buffer,
     IN UINT32 Size);
 
+typedef EFI_STATUS
+(/* _not_ EFIAPI */ *EFI_SHIM_LOCK_MEASURE) (
+    IN const VOID *Buffer,
+    IN UINT32 Size,
+    IN UINT8 Pcr);
+
 typedef struct {
     EFI_SHIM_LOCK_VERIFY Verify;
+    void* Hash;
+    void* Context;
+    EFI_SHIM_LOCK_MEASURE Measure;
 } EFI_SHIM_LOCK_PROTOCOL;
 
 typedef struct _SHIM_IMAGE_LOADER {
@@ -1096,49 +1105,20 @@ static UINTN __init efi_find_gop_mode(EFI_GRAPHICS_OUTPUT_PROTOCOL *gop,
     return gop_mode;
 }
 
-static void __init efi_verify_kernel(EFI_HANDLE ImageHandle)
+static void __init efi_verify_kernel(EFI_HANDLE ImageHandle, EFI_SHIM_LOCK_PROTOCOL *shim_lock)
 {
-    static EFI_GUID __initdata shim_image_guid = SHIM_IMAGE_LOADER_GUID;
-    static EFI_GUID __initdata shim_lock_guid = SHIM_LOCK_PROTOCOL_GUID;
-    SHIM_IMAGE_LOADER *shim_loader;
-    EFI_HANDLE loaded_kernel = NULL;
-    EFI_SHIM_LOCK_PROTOCOL *shim_lock;
     EFI_STATUS status;
-    bool verified = false;
-
-    /* Look for SHIM_IMAGE_LOADER first. */
-    if ( !EFI_ERROR(efi_bs->LocateProtocol(&shim_image_guid, NULL,
-                                           (void **)&shim_loader)) )
-    {
-        status = shim_loader->LoadImage(false, ImageHandle, NULL,
-                                        (void *)kernel.ptr, kernel.size,
-                                        &loaded_kernel);
-        if ( !EFI_ERROR(status) )
-            verified = true;
-
-        /*
-         * If the kernel was loaded, unload it. We only needed LoadImage() to
-         * perform verification anyway, and in the case of a failure there may
-         * still be cleanup needing to be performed.
-         */
-        if ( loaded_kernel &&
-             (!EFI_ERROR(status) || status == EFI_SECURITY_VIOLATION) )
-            shim_loader->UnloadImage(loaded_kernel);
-    }
 
     /* Otherwise, fall back to SHIM_LOCK. */
-    if ( !verified &&
-         !EFI_ERROR(efi_bs->LocateProtocol(&shim_lock_guid, NULL,
-                                           (void **)&shim_lock)) &&
-         shim_lock->Verify(kernel.ptr, kernel.size) == EFI_SUCCESS )
-        verified = true;
-
-    if ( !verified )
+    if ( efi_secureboot_enabled() )
     {
-        PrintStr(L"Kernel was not verified\n");
-
-        if ( efi_secure_boot )
-            blexit(L"Refusing to boot unverified kernel with UEFI SecureBoot enabled");
+        if ( (status = shim_lock->Verify(kernel.ptr, kernel.size)) != EFI_SUCCESS )
+            PrintErrMesg(L"Dom0 kernel image could not be verified", status);
+    }
+    else
+    {
+        if ( (status = shim_lock->Measure(kernel.ptr, kernel.size, 4)) != EFI_SUCCESS )
+            PrintErrMesg(L"Dom0 kernel image could not be measured", status);
     }
 }
 
@@ -1429,12 +1409,14 @@ void EFIAPI __init noreturn efi_start(EFI_HANDLE ImageHandle,
                                       EFI_SYSTEM_TABLE *SystemTable)
 {
     static EFI_GUID __initdata loaded_image_guid = LOADED_IMAGE_PROTOCOL;
+    static EFI_GUID __initdata shim_lock_guid = SHIM_LOCK_PROTOCOL_GUID;
     EFI_LOADED_IMAGE *loaded_image;
     EFI_STATUS status;
     unsigned int i;
     static CHAR16 __initdata str_openxt[] = L"openxt.cfg";
     CHAR16 *file_name, *cfg_file_name = str_openxt, *options = NULL;
     UINTN gop_mode = ~0;
+    EFI_SHIM_LOCK_PROTOCOL *shim_lock = NULL;
     EFI_GRAPHICS_OUTPUT_PROTOCOL *gop = NULL;
     union string section = { NULL }, name;
     bool base_video = false;
@@ -1522,6 +1504,8 @@ void EFIAPI __init noreturn efi_start(EFI_HANDLE ImageHandle,
     PrintStr(L"Xen " XEN_VERSION_STRING XEN_EXTRAVERSION
 	     " (c/s " XEN_CHANGESET ") EFI loader\r\n");
 
+    efi_bs->LocateProtocol(&shim_lock_guid, NULL, (void **)&shim_lock);
+
     efi_arch_relocate_image(0);
 
     if ( use_cfg_file )
@@ -1565,6 +1549,11 @@ void EFIAPI __init noreturn efi_start(EFI_HANDLE ImageHandle,
             else if ( !read_file(dir_handle, cfg_file_name, &cfg, NULL) )
                 blexit(L"Configuration file not found.");
         }
+
+        if ( shim_lock &&
+            (status = shim_lock->Measure(cfg.ptr, cfg.size, 8)) != EFI_SUCCESS )
+                PrintErrMesg(L"Configuration file could not be measured", status);
+
         pre_parse(&cfg);
 
         if ( section.w )
@@ -1618,6 +1607,11 @@ void EFIAPI __init noreturn efi_start(EFI_HANDLE ImageHandle,
                 ensure_dir_handle(loaded_image, &dir_handle, &file_name);
                 read_file(dir_handle, s2w(&name), &ramdisk, NULL);
                 efi_bs->FreePool(name.w);
+
+                if ( shim_lock &&
+                    (status = shim_lock->Measure(ramdisk.ptr, ramdisk.size, 8))
+                     != EFI_SUCCESS )
+                        PrintErrMesg(L"ramdisk could not be measured", status);
             }
         }
 
@@ -1629,6 +1623,11 @@ void EFIAPI __init noreturn efi_start(EFI_HANDLE ImageHandle,
                 ensure_dir_handle(loaded_image, &dir_handle, &file_name);
                 read_file(dir_handle, s2w(&name), &xsm, NULL);
                 efi_bs->FreePool(name.w);
+
+                if ( shim_lock &&
+                    (status = shim_lock->Measure(xsm.ptr, xsm.size, 8))
+                     != EFI_SUCCESS)
+                        PrintErrMesg(L"XSM policy could not be measured", status);
             }
         }
 
@@ -1683,8 +1682,8 @@ void EFIAPI __init noreturn efi_start(EFI_HANDLE ImageHandle,
      * device tree through the efi_check_dt_boot function, in this stage
      * verify it.
      */
-    if ( kernel.ptr && !kernel_verified )
-        efi_verify_kernel(ImageHandle);
+    if ( kernel.ptr && shim_lock )
+        efi_verify_kernel(ImageHandle, shim_lock);
 
     efi_arch_edd();
 
