@@ -88,6 +88,9 @@ void libxl__domain_suspend_device_model(libxl__egc *egc,
 
     switch (libxl__device_model_version_running(gc, domid)) {
     case LIBXL_DEVICE_MODEL_VERSION_QEMU_XEN:
+
+        libxl_update_state(CTX, domid, "suspending");
+
         /* calls dsps->callback_device_model_done when done */
         libxl__qmp_suspend_save(egc, dsps); /* must be last */
         return;
@@ -156,6 +159,8 @@ static void domain_suspend_callback_common(libxl__egc *egc,
         xc_hvm_param_get(CTX->xch, domid, HVM_PARAM_CALLBACK_IRQ, &hvm_pvdrv);
         xc_hvm_param_get(CTX->xch, domid, HVM_PARAM_ACPI_S_STATE, &hvm_s_state);
     }
+
+    libxl_update_state(CTX, domid, "suspending");
 
     if ((hvm_s_state == 0) && (dsps->guest_evtchn.port >= 0)) {
         LOGD(DEBUG, domid, "issuing %s suspend request via event channel",
@@ -272,6 +277,8 @@ static void domain_suspend_common_pvcontrol_suspending(libxl__egc *egc,
 
     assert(domain_suspend_pvcontrol_acked(state));
     LOGD(DEBUG, dsps->domid, "guest acknowledged suspend request");
+
+    libxl_update_state(CTX, dsps->domid, "suspended");
 
     libxl__xs_transaction_abort(gc, &t);
     dsps->guest_responded = 1;

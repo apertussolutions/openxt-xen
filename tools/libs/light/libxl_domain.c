@@ -516,6 +516,8 @@ int libxl_domain_suspend(libxl_ctx *ctx, uint32_t domid, int fd, int flags,
         goto out_err;
     }
 
+    libxl_update_state(ctx, domid, "suspending");
+
     libxl__domain_save_state *dss;
     GCNEW(dss);
 
@@ -585,6 +587,8 @@ int libxl_domain_pause(libxl_ctx *ctx, uint32_t domid,
         LOGED(ERROR, domid, "Pausing domain");
         return AO_CREATE_FAIL(ERROR_FAIL);
     }
+    libxl_update_state(ctx, domid, "paused");
+
     libxl__ao_complete(egc, ao, 0);
     return AO_INPROGRESS;
 }
@@ -636,6 +640,9 @@ int libxl__domain_unpause_deprecated(libxl__gc *gc, libxl_domid domid)
         rc = ERROR_FAIL;
         goto out;
     }
+
+    libxl_update_state(CTX, domid, "running");
+
     rc = 0;
 out:
     return rc;
@@ -688,6 +695,9 @@ static void domain_unpause_done(libxl__egc *egc,
         rc = ERROR_FAIL;
         goto out;
     }
+
+    libxl_update_state(CTX, domid, "running");
+
     rc = 0;
 out:
     dmrs->callback(egc, dmrs, rc);
