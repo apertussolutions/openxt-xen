@@ -496,6 +496,10 @@ static void *__init bootstrap_map_addr(paddr_t start, paddr_t end)
     uint64_t mask = (1L << L2_PAGETABLE_SHIFT) - 1;
     void *ret;
 
+    if ( system_state == SYS_STATE_early_boot )
+        printk("*** %s(%016"PRIx64", %016"PRIx64")\n", __func__, start, end);
+    
+ 
     if ( system_state != SYS_STATE_early_boot )
         return end ? maddr_to_virt(start) : NULL;
 
@@ -1271,7 +1275,6 @@ void asmlinkage __init noreturn __start_xen(void)
      * configuring the console(s).
      */
     early_cpu_init(true);
-    early_microcode_init(bi);
 
     if ( pvh_boot )
         pvh_print_info();
@@ -1364,6 +1367,7 @@ void asmlinkage __init noreturn __start_xen(void)
     }
     else if ( efi_enabled(EFI_LOADER) )
     {
+	printk("in EFI_LOADER block");
         set_pdx_range(xen_phys_start >> PAGE_SHIFT,
                       (xen_phys_start + BOOTSTRAP_MAP_BASE) >> PAGE_SHIFT);
 
@@ -1375,10 +1379,13 @@ void asmlinkage __init noreturn __start_xen(void)
         l3_bootmap[l3_table_offset(BOOTSTRAP_MAP_BASE)] =
             l3e_from_paddr(__pa(l2_bootmap), __PAGE_HYPERVISOR);
 
+        early_microcode_init(bi);
         memmap_type = bi->loader;
     }
-    else if ( efi_enabled(EFI_BOOT) )
+    else if ( efi_enabled(EFI_BOOT) ) {
+        printk("in EFI_BOOT block");
         memmap_type = "EFI";
+    }
     else if ( (e820_raw.nr_map = 
                    copy_bios_e820(e820_raw.map,
                                   ARRAY_SIZE(e820_raw.map))) != 0 )
