@@ -626,7 +626,8 @@ int libxl__domain_unpause_deprecated(libxl__gc *gc, libxl_domid domid)
         if (rc < 0) {
             LOGD(ERROR, domid,
                  "Failed to unpause device model for domain: %d", rc);
-            goto out;
+                /* OpenXT: This is not fatal, xc_domain_unpause() is enough */
+                /* goto out; */
         }
     }
     r = xc_domain_unpause(CTX->xch, domid);
