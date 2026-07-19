@@ -1447,13 +1447,13 @@ out:
     pas->callback(egc, pas, rc);
 }
 
-static int libxl__device_pci_reset(libxl__gc *gc, unsigned int domain, unsigned int bus,
+int libxl__device_pci_reset(libxl__gc *gc, unsigned int domain, unsigned int bus,
                                    unsigned int dev, unsigned int func)
 {
     char *reset;
     int fd, rc;
 
-    reset = GCSPRINTF("%s/do_flr", SYSFS_PCIBACK_DRIVER);
+    reset = GCSPRINTF("%s/reset_device", SYSFS_PCIBACK_DRIVER);
     fd = open(reset, O_WRONLY);
     if (fd >= 0) {
         char *buf = GCSPRINTF(PCI_BDF, domain, bus, dev, func);
@@ -2105,11 +2105,6 @@ skip_legacy_irq:
 
     isstubdom = libxl_is_stubdom(CTX, domid, &domainid);
 
-    /* don't do multiple resets while some functions are still passed through */
-    if ((pci->vdevfn & 0x7) == 0) {
-        libxl__device_pci_reset(gc, pci->domain, pci->bus, pci->dev, pci->func);
-    }
-
     if (!isstubdom) {
         rc = xc_deassign_device(CTX->xch, domid, pci_encode_bdf(pci));
         if (rc < 0 && (prs->hvm || errno != ENOSYS))
@@ -2360,15 +2355,18 @@ static int libxl__device_pci_get_path(libxl__gc *gc, uint32_t domid,
 }
 
 void libxl__device_pci_destroy_all(libxl__egc *egc, uint32_t domid,
-                                   libxl__multidev *multidev)
+                                   libxl__multidev *multidev,
+                                   libxl_pci_dev_wrap **pciw)
 {
     STATE_AO_GC(multidev->ao);
     libxl_device_pci *pcis;
     int num, i;
 
     pcis = libxl_device_pci_list(CTX, domid, &num);
-    if ( pcis == NULL )
+    if ( pcis == NULL ) {
+        *pciw = NULL;
         return;
+    }
 
     for (i = 0; i < num; i++) {
         /* Force remove on shutdown since, on HVM, qemu will not always
@@ -2380,7 +2378,12 @@ void libxl__device_pci_destroy_all(libxl__egc *egc, uint32_t domid,
                                         aodev);
     }
 
-    libxl_device_pci_list_free(pcis, num);
+    /* pcis is freed in domain_destroy_callback. */
+    *pciw = libxl__malloc(gc, sizeof(libxl_pci_dev_wrap));
+    if (*pciw) {
+        (*pciw)->pcis = pcis;
+        (*pciw)->num_devs = num;
+    }
 }
 
 int libxl__grant_vga_iomem_permission(libxl__gc *gc, const uint32_t domid,

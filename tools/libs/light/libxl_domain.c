@@ -1188,11 +1188,32 @@ static void domain_destroy_callback(libxl__egc *egc,
     destroy_finish_check(egc, dds);
 }
 
+static void reset_pci_devices(libxl__destroy_domid_state *dis)
+{
+    STATE_AO_GC(dis->ao);
+
+    if (dis->pciw == NULL)
+        return;
+
+    for (int i = 0; i < dis->pciw->num_devs; i++) {
+        libxl_device_pci *pci = &dis->pciw->pcis[i];
+        libxl__device_pci_reset(gc, pci->domain, pci->bus, pci->dev,
+                                pci->func);
+    }
+
+    libxl_device_pci_list_free(dis->pciw->pcis, dis->pciw->num_devs);
+}
+
 static void destroy_finish_check(libxl__egc *egc,
                                  libxl__domain_destroy_state *dds)
 {
     if (!(dds->domain_finished && dds->stubdom_finished))
         return;
+
+    if (dds->domain.pciw)
+        reset_pci_devices(&dds->domain);
+    if (dds->stubdom.pciw)
+        reset_pci_devices(&dds->stubdom);
 
     dds->callback(egc, dds, dds->rc);
 }
@@ -1257,7 +1278,7 @@ void libxl__destroy_domid(libxl__egc *egc, libxl__destroy_domid_state *dis)
 
     libxl__multidev_begin(ao, &dis->multidev);
     dis->multidev.callback = destroy_domid_pci_done;
-    libxl__device_pci_destroy_all(egc, domid, &dis->multidev);
+    libxl__device_pci_destroy_all(egc, domid, &dis->multidev, &dis->pciw);
     libxl__multidev_prepared(egc, &dis->multidev, 0);
     return;
 
