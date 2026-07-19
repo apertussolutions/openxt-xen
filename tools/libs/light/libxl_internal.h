@@ -130,6 +130,11 @@
 #define PVSHIM_BASENAME "xen-shim"
 #define PVSHIM_CMDLINE "pv-shim console=xen,pv"
 
+#define ATAPI_PT_HELPER_PATH "/usr/lib/xen/bin/atapi_pt_helper"
+#define AUDIO_HELPER_PATH "/usr/lib/xen/bin/audio_helper_start"
+#define XS_ATAPI_PT_PID "atapi-pt-helper-pid"
+#define XS_AUDIO_PID "audio-helper-pid"
+
 #define DIV_ROUNDUP(n, d) (((n) + (d) - 1) / (d))
 
 #define LIBXL__LOGGING_ENABLED
