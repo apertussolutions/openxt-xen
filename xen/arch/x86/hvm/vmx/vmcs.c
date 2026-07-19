@@ -43,6 +43,9 @@ boolean_param("unrestricted_guest", opt_unrestricted_guest_enabled);
 static bool __read_mostly opt_apicv_enabled = true;
 boolean_param("apicv", opt_apicv_enabled);
 
+static bool __read_mostly opt_vmcs_shadowing = true;
+boolean_param("vmcs_shadowing", opt_vmcs_shadowing);
+
 /*
  * These two parameters are used to config the controls for Pause-Loop Exiting:
  * ple_gap:    upper bound on the amount of time between two successive
@@ -491,6 +494,11 @@ static int vmx_init_vmcs_config(bool bsp)
     /* Virtualization exceptions are only enabled if VMFUNC is enabled */
     if ( !(caps.secondary_exec_control & SECONDARY_EXEC_ENABLE_VM_FUNCTIONS) )
         caps.secondary_exec_control &= ~SECONDARY_EXEC_ENABLE_VIRT_EXCEPTIONS;
+
+    if ( !opt_vmcs_shadowing ) {
+        caps.secondary_exec_control &= ~SECONDARY_EXEC_ENABLE_VMCS_SHADOWING;
+        printk(XENLOG_INFO "Disable VMCS Shadowing.\n");
+    }
 
     min = 0;
     opt = (VM_ENTRY_LOAD_GUEST_PAT | VM_ENTRY_LOAD_GUEST_EFER |
