@@ -48,5 +48,9 @@ bool efi_boot_mem_unused(unsigned long *start, unsigned long *end)
         *start = *end = (unsigned long)_end;
     return false;
 }
+void __init efi_tboot_verify_memory(bool (*not_ram)(const void*, size_t, void*),
+                                    void* data)
+{
+}
 
 void efi_update_l4_pgtable(unsigned int l4idx, l4_pgentry_t l4e) { }
