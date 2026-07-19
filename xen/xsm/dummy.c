@@ -140,6 +140,7 @@ static const struct xsm_ops __initconst_cf_clobber dummy_ops = {
     .domain_resource_map           = xsm_domain_resource_map,
 #ifdef CONFIG_ARGO
     .argo_enable                   = xsm_argo_enable,
+    .argo_enable_noaudit           = xsm_argo_enable_noaudit,
     .argo_register_single_source   = xsm_argo_register_single_source,
     .argo_register_any_source      = xsm_argo_register_any_source,
     .argo_send                     = xsm_argo_send,
