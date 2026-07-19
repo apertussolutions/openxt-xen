@@ -20,6 +20,7 @@
 #include "libxl_internal.h"
 
 #include <xen/hvm/e820.h>
+#include <sys/stat.h>
 #include <sys/types.h>
 #include <pwd.h>
 #include <grp.h>
@@ -2123,6 +2124,41 @@ static void fork_helper(libxl__gc *gc, const char *helper_path,
                          "%d", pid);
 }
 
+static void start_varstored_helper(libxl__gc *gc, const char *helper_path,
+                             int guest_domid, const char *guest_uuid)
+{
+    pid_t pid;
+    libxl_ctx *ctx = libxl__gc_owner(gc);
+
+    pid = fork();
+    if (pid == -1) {
+        LOG(ERROR, "Failed to fork");
+    } else if (pid == 0) {
+        reset_fds(gc);
+        execl(helper_path, GCSPRINTF("varstored-watch-%d", guest_domid),
+                       "--domid",
+                        GCSPRINTF("%d", guest_domid),
+                        "--uuid",
+                        GCSPRINTF("%s", guest_uuid),
+                        NULL);
+    }
+    //Wait for a PID from varstored to be created.
+    unsigned int timeout;
+    char *ready = NULL;
+    const char *varstored_path =
+        GCSPRINTF("%s/varstored-pid",
+                  libxl__xs_get_dompath(gc, guest_domid));
+    for (timeout = 0; !ready && timeout < 4; ++timeout) {
+        ready = xs_read(ctx->xsh, XBT_NULL, varstored_path, NULL);
+        if (ready) {
+            free(ready);
+            break;
+        }
+        sleep(1);
+    }
+
+}
+
 void libxl__spawn_stub_dm(libxl__egc *egc, libxl__stub_dm_spawn_state *sdss)
 {
     STATE_AO_GC(sdss->dm.spawn.ao);
@@ -2257,6 +2293,21 @@ void libxl__spawn_stub_dm(libxl__egc *egc, libxl__stub_dm_spawn_state *sdss)
         /* OpenXT: Start the audio helper */
         fork_helper(gc, AUDIO_HELPER_PATH, XS_AUDIO_PID, guest_domid, dm_domid);
     }
+
+    if (guest_config->b_info.u.hvm.bios == LIBXL_BIOS_TYPE_OVMF) {
+        const char *dom_path = libxl__xs_get_dompath(gc, guest_domid);
+        const char *guest_dom_path;
+        const char *guest_uuid;
+        /* Find uuid. */
+        do {
+            t = xs_transaction_start(ctx->xsh);
+            guest_dom_path = libxl__xs_read(gc, t, GCSPRINTF("%s/vm", dom_path));
+            guest_uuid = libxl__xs_read(gc, t, GCSPRINTF("%s/uuid", guest_dom_path));
+        } while (!xs_transaction_end(ctx->xsh, t, 0) && errno == EAGAIN);
+
+        start_varstored_helper(gc, VARSTORED_HELPER_PATH, guest_domid, guest_uuid);
+    }
+
 
     libxl__store_libxl_entry(gc, guest_domid, "dm-version",
         libxl_device_model_version_to_string(dm_config->b_info.device_model_version));

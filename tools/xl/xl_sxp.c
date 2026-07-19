@@ -96,6 +96,10 @@ void printf_info_sexp(int domid, libxl_domain_config *d_config, FILE *fh)
                libxl_defbool_to_string(b_info->apic));
         fprintf(fh, "\t\t\t(acpi %s)\n",
                libxl_defbool_to_string(b_info->u.hvm.acpi));
+        fprintf(fh, "\t\t\t(secureboot %s)\n",
+               libxl_defbool_to_string(b_info->u.hvm.secureboot));
+        fprintf(fh, "\t\t\t(authenforce %s)\n",
+               libxl_defbool_to_string(b_info->u.hvm.authenforce));
         fprintf(fh, "\t\t\t(nx %s)\n", libxl_defbool_to_string(b_info->u.hvm.nx));
         fprintf(fh, "\t\t\t(viridian %s)\n",
                libxl_defbool_to_string(b_info->u.hvm.viridian));

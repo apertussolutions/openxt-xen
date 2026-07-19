@@ -1234,7 +1234,7 @@ static void domain_destroy_domid_cb(libxl__egc *egc,
                                     libxl__ev_child *destroyer,
                                     pid_t pid, int status);
 
-static void kill_openxt_helpers(libxl__gc *gc, uint32_t dm_domid)
+static void kill_openxt_helpers(libxl__gc *gc, uint32_t dm_domid, uint32_t domid)
 {
     char *pid;
     int rc;
@@ -1255,6 +1255,23 @@ static void kill_openxt_helpers(libxl__gc *gc, uint32_t dm_domid)
         rc = kill(strtol(pid, NULL, 10), SIGKILL);
         if (rc < 0)
             LOG(ERROR, "Failed to kill audio_helper for domain %d", dm_domid);
+    }
+    /* Kill varstored watch */
+    pid = libxl__xs_read(gc, XBT_NULL,
+                         GCSPRINTF("/local/domain/%d/"XS_VARSTORED_WATCH_PID, domid));
+    if (pid) {
+        rc = kill(strtol(pid, NULL, 10), SIGKILL);
+        if (rc < 0)
+            LOG(ERROR, "Failed to kill varstored for domain %d", domid);
+    }
+    /* Kill varstored */
+    pid = libxl__xs_read(gc, XBT_NULL,
+                         GCSPRINTF("/local/domain/%d/"XS_VARSTORED_PID, domid));
+    if (pid) {
+        /* Send SIGTERM to allow varstored to clean up the ioreq server */
+        rc = kill(strtol(pid, NULL, 10), SIGTERM);
+        if (rc < 0)
+            LOG(ERROR, "Failed to kill varstored for domain %d", domid);
     }
 }
 
@@ -1341,7 +1358,7 @@ static void destroy_domid_pci_done(libxl__egc *egc,
     } else {
         /* OpenXT: if the domain has a stubdom, we kill the stubdom helpers here */
         if (stubdom_id)
-            kill_openxt_helpers(gc, stubdom_id);
+            kill_openxt_helpers(gc, stubdom_id, domid);
         dm_destroy_cb(egc, &dis->ddms, 0);
         return;
     }
