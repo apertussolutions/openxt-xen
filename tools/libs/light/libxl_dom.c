@@ -843,6 +843,20 @@ static int hvm_build_set_xs_values(libxl__gc *gc,
             goto err;
     }
 
+    /* Set a few extra xenstore entries if the bios is OVMF
+     * such as secureboot and authenticated modules are supported.
+     * These values are needed to be read by varstored. */
+    if (info->u.hvm.bios == LIBXL_BIOS_TYPE_OVMF) {
+        path = GCSPRINTF("/local/domain/%d", domid);
+
+       libxl__xs_printf(gc, XBT_NULL,
+              GCSPRINTF("%s/platform/secureboot", path),
+              "%s", libxl_defbool_val(info->u.hvm.secureboot) ? "true" : "false");
+       libxl__xs_printf(gc, XBT_NULL,
+               GCSPRINTF("%s/platform/auth-enforce", path),
+               "%s", libxl_defbool_val(info->u.hvm.authenforce) ? "true" : "false");
+    }
+
     return 0;
 
 err:

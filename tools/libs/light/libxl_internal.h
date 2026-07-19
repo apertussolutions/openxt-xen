@@ -133,8 +133,11 @@
 
 #define ATAPI_PT_HELPER_PATH "/usr/lib/xen/bin/atapi_pt_helper"
 #define AUDIO_HELPER_PATH "/usr/lib/xen/bin/audio_helper_start"
+#define VARSTORED_HELPER_PATH "/usr/sbin/varstored-watch"
 #define XS_ATAPI_PT_PID "atapi-pt-helper-pid"
 #define XS_AUDIO_PID "audio-helper-pid"
+#define XS_VARSTORED_PID "varstored-pid"
+#define XS_VARSTORED_WATCH_PID "varstored-watch-pid"
 
 #define DIV_ROUNDUP(n, d) (((n) + (d) - 1) / (d))
 
