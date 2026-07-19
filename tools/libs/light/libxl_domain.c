@@ -2655,7 +2655,7 @@ static void retrieve_domain_configuration_end(libxl__egc *egc,
                         break;
                 }
 
-                if (j < num) {         /* found in xenstore */
+                if ((j < num) || dt->type == LIBXL__DEVICE_KIND_VIF) { /* found in xenstore */
                     if (dt->merge)
                         dt->merge(CTX, p + dt->dev_elem_size * j, q);
                 } else {                /* not found in xenstore */
