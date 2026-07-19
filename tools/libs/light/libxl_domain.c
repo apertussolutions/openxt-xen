@@ -865,6 +865,36 @@ static void pvcontrol_cb(libxl__egc *egc, libxl__xswait_state *xswa, int rc,
     libxl__ao_complete(egc, ao, rc);
 }
 
+int libxl_domain_sleep(libxl_ctx *ctx, uint32_t domid,
+                        const libxl_asyncop_how *ao_how)
+{
+    AO_CREATE(ctx, domid, ao_how);
+    libxl__xswait_state *pvcontrol;
+    int rc;
+
+    GCNEW(pvcontrol);
+    pvcontrol->ao = ao;
+    pvcontrol->callback = pvcontrol_cb;
+    rc = libxl__domain_pvcontrol(egc, pvcontrol, domid, "s3");
+
+    return rc ? AO_CREATE_FAIL(rc) : AO_INPROGRESS;
+}
+
+int libxl_domain_hibernate(libxl_ctx *ctx, uint32_t domid,
+                        const libxl_asyncop_how *ao_how)
+{
+    AO_CREATE(ctx, domid, ao_how);
+    libxl__xswait_state *pvcontrol;
+    int rc;
+
+    GCNEW(pvcontrol);
+    pvcontrol->ao = ao;
+    pvcontrol->callback = pvcontrol_cb;
+    rc = libxl__domain_pvcontrol(egc, pvcontrol, domid, "hibernate");
+
+    return rc ? AO_CREATE_FAIL(rc) : AO_INPROGRESS;
+}
+
 static void domain_death_occurred(libxl__egc *egc,
                                   libxl_evgen_domain_death **evg_upd,
                                   const char *why) {
