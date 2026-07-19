@@ -210,6 +210,9 @@ hvm_op(unsigned long op, void *arg)
 #ifdef CONFIG_HYPFS
 hypfs_op(unsigned int cmd, const char *arg1, unsigned long arg2, void *arg3, unsigned long arg4)
 #endif
+#ifdef CONFIG_TXT_OP
+txt_op(unsigned int cmd, void *arg);
+#endif
 #ifdef CONFIG_X86
 xenpmu_op(unsigned int op, xen_pmu_params_t *arg)
 #endif
@@ -296,6 +299,9 @@ dm_op                              compat   do       compat   do       do
 #endif
 #ifdef CONFIG_HYPFS
 hypfs_op                           do       do       do       do       do
+#endif
+#ifdef CONFIG_TXT_OP
+txt_op                             do       do       do       do       -
 #endif
 mca                                do       do       -        -        -
 #if defined(CONFIG_X86) && defined(CONFIG_PAGING) && !defined(CONFIG_PV_SHIM_EXCLUSIVE)
