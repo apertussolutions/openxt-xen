@@ -834,6 +834,13 @@ int libxl_domain_shutdown(libxl_ctx *ctx, uint32_t domid,
     return rc ? AO_CREATE_FAIL(rc) : AO_INPROGRESS;
 }
 
+int libxl_hard_shutdown(libxl_ctx *ctx, uint32_t domid)
+{
+    int ret;
+    ret = xc_domain_shutdown(ctx->xch, domid, SHUTDOWN_poweroff);
+    return ret;
+}
+
 int libxl_domain_reboot(libxl_ctx *ctx, uint32_t domid,
                         const libxl_asyncop_how *ao_how)
 {
