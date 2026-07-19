@@ -21,6 +21,7 @@
 #include <sys/utsname.h>
 #include <time.h>
 #include <unistd.h>
+#include <signal.h>
 
 #include <libxl.h>
 #include <libxl_utils.h>
@@ -31,6 +32,12 @@
 #include "xl_parse.h"
 
 static int fd_lock = -1;
+
+static volatile sig_atomic_t xenmgr_signal = 0;
+
+static void xenmgr_sig(int sig) {
+    xenmgr_signal = 1;
+}
 
 #ifndef LIBXL_HAVE_NO_SUSPEND_RESUME
 static void suspend_domain(uint32_t domid)
@@ -796,6 +803,8 @@ int create_domain(struct domain_create *dom_info)
 {
     uint32_t domid = INVALID_DOMID;
 
+    sigset_t mask, oldmask, b_mask;
+
     libxl_domain_config d_config;
 
     int debug = dom_info->debug;
@@ -827,6 +836,16 @@ int create_domain(struct domain_create *dom_info)
     struct save_file_header hdr;
     uint32_t domid_soft_reset = INVALID_DOMID;
     int restoring;
+    struct sigaction xenmgr_action;
+
+    sigfillset (&b_mask);
+    xenmgr_action.sa_handler = xenmgr_sig;
+    xenmgr_action.sa_mask = b_mask;
+    xenmgr_action.sa_flags = 0;
+    sigaction (SIGUSR1, &xenmgr_action, NULL);
+
+    sigemptyset (&mask);
+    sigaddset (&mask, SIGUSR1);
 
 start:
     restoring = (restore_file || (migrate_fd >= 0));
@@ -1231,15 +1250,16 @@ start:
                     d_config.c_info.name = strdup(common_domname);
                 }
 
-                /*
-                 * XXX FIXME: If this sleep is not there then domain
-                 * re-creation fails sometimes.
-                 */
                 LOG("Done. Rebooting now");
-                libxl_update_state_direct(ctx, d_config.c_info.uuid, "shutdown"); //Sleep here because daemons with an xs_watch on this node
-                sleep(2);                                                         //won't see the "shutdown" event, just the "rebooted" one.
-                libxl_update_state_direct(ctx, d_config.c_info.uuid, "rebooted"); //Once this is fixed in xenstore libs, sleep can be removed.
-                sleep(2);
+
+                libxl_update_state_direct(ctx, d_config.c_info.uuid, "rebooted");
+
+                sigprocmask (SIG_BLOCK, &mask, &oldmask);
+                while (!xenmgr_signal)
+                  sigsuspend (&oldmask);
+                sigprocmask (SIG_UNBLOCK, &mask, NULL);
+                xenmgr_signal = 0;
+
                 goto start;
 
             case DOMAIN_RESTART_NONE:
