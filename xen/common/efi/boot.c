@@ -1550,6 +1550,13 @@ void EFIAPI __init noreturn efi_start(EFI_HANDLE ImageHandle,
                 blexit(L"Configuration file not found.");
         }
 
+        if ( !shim_lock )
+        {
+            PrintStr(L"No shim found, booting xen.efi directly with OpenXT is not supported.");
+            efi_bs->Stall(10000000);
+            blexit(L"No shim found");
+        }
+
         if ( shim_lock &&
             (status = shim_lock->Measure(cfg.ptr, cfg.size, 8)) != EFI_SUCCESS )
                 PrintErrMesg(L"Configuration file could not be measured", status);
