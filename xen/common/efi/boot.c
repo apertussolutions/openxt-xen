@@ -860,7 +860,7 @@ static bool __init read_file(EFI_FILE_HANDLE dir_handle, CHAR16 *name,
         goto fail;
 
     what = L"Allocation";
-    file->addr = min(1UL << (32 + PAGE_SHIFT),
+    file->addr = min(1UL << 32,
                      HYPERVISOR_VIRT_END - DIRECTMAP_VIRT_START);
     /* For config files allocate an extra byte to put a NUL there. */
     ret = efi_bs->AllocatePages(AllocateMaxAddress, EfiLoaderData,
@@ -983,6 +983,7 @@ static void __init init_secure_boot_mode(void)
 
 static void __init efi_init(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable)
 {
+    efi.system_table = (unsigned long)SystemTable;
     efi_ih = ImageHandle;
     efi_bs = SystemTable->BootServices;
     efi_bs_revision = efi_bs->Hdr.Revision;
@@ -1432,6 +1433,8 @@ void EFIAPI __init noreturn efi_start(EFI_HANDLE ImageHandle,
     __set_bit(EFI_RS, &efi_flags);
 #endif
 
+    arch_pe_entry(ImageHandle, SystemTable);
+
     efi_init(ImageHandle, SystemTable);
 
     use_cfg_file = efi_arch_use_config_file(SystemTable);
@@ -1528,6 +1531,13 @@ void EFIAPI __init noreturn efi_start(EFI_HANDLE ImageHandle,
         else
         {
             ensure_dir_handle(loaded_image, &dir_handle, &file_name);
+
+            /* If loaded through the shim, file_name is that of the shim so we
+             * hardcode xen.efi */
+            if ( shim_lock )
+                efi_arch_handle_xen_filename(dir_handle, L"xen.efi");
+            else
+                efi_arch_handle_xen_filename(dir_handle, file_name);
 
             if ( !cfg_file_name )
             {
@@ -1658,7 +1668,7 @@ void EFIAPI __init noreturn efi_start(EFI_HANDLE ImageHandle,
             }
         }
 
-        efi_arch_cfg_file_late(loaded_image, &dir_handle, section.s);
+        efi_arch_cfg_file_late(loaded_image, &dir_handle, section.s, shim_lock);
 
         free_cfg();
 
