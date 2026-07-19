@@ -1432,7 +1432,8 @@ void EFIAPI __init noreturn efi_start(EFI_HANDLE ImageHandle,
     EFI_LOADED_IMAGE *loaded_image;
     EFI_STATUS status;
     unsigned int i;
-    CHAR16 *file_name, *cfg_file_name = NULL, *options = NULL;
+    static CHAR16 __initdata str_openxt[] = L"openxt.cfg";
+    CHAR16 *file_name, *cfg_file_name = str_openxt, *options = NULL;
     UINTN gop_mode = ~0;
     EFI_GRAPHICS_OUTPUT_PROTOCOL *gop = NULL;
     union string section = { NULL }, name;
