@@ -2503,7 +2503,7 @@ gnttab_transfer(
         act = active_entry_acquire(e->grant_table, gop.ref);
 
         frame = shared_entry_full_frame(e->grant_table, gop.ref);
-        guest_physmap_add_page(e, _gfn(frame), mfn, 0);
+        rc = guest_physmap_add_page(e, _gfn(frame), mfn, 0);
 
         if ( !paging_mode_translate(e) )
             set_shared_entry(e->grant_table, gop.ref, mfn_x(mfn));
