@@ -27,6 +27,10 @@
 
 #include <stdint.h>
 
+#define	SMBIOS_TYPE_EOT 127
+#define	SMBIOS_TYPE_VENDOR_MIN 128
+#define	SMBIOS_TYPE_VENDOR_MAX 255
+
 /* SMBIOS entry point -- must be written to a 16-bit aligned address
    between 0xf0000 and 0xfffff. 
  */
