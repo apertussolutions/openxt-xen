@@ -2008,6 +2008,9 @@ static void dmss_dispose(libxl__gc *gc, libxl__dm_spawn_state *dmss)
     libxl__ev_time_deregister(gc, &dmss->timeout);
 }
 
+static void argo_xswait_cb(libxl__egc *egc, libxl__xswait_state *xswait,
+                              int rc, const char *p);
+
 static void spawn_stubdom_pvqemu_cb(libxl__egc *egc,
                                 libxl__dm_spawn_state *stubdom_dmss,
                                 int rc);
@@ -2280,16 +2283,73 @@ retry_transaction:
     libxl__xs_printf(gc, XBT_NULL,
                      DEVICE_MODEL_XS_PATH(gc, dm_domid, guest_domid, "/xen_extended_power_mgmt"), "2");
 
-    libxl__multidev_begin(ao, &sdss->multidev);
-    sdss->multidev.callback = spawn_stub_launch_dm;
-    libxl__add_disks(egc, ao, dm_domid, dm_config, &sdss->multidev);
-    libxl__multidev_prepared(egc, &sdss->multidev, 0);
+    /* OpenXT: We wait on xenmgr writing argo-firewall-ready.
+     *         xenmgr waits on us writing image/device-model-domid
+     */
+    const char *firewall_path =
+        GCSPRINTF("%s/argo-firewall-ready",
+                  libxl__xs_get_dompath(gc, guest_domid));
+    /* Wait for argo firewall rules */
+    libxl__xswait_init(&sdss->xswait);
+    sdss->xswait.ao = ao;
+    sdss->xswait.what = GCSPRINTF("Domain %u for argo-firewall-ready",
+                                  guest_domid);
+    sdss->xswait.path = firewall_path;
+    sdss->xswait.timeout_ms = LIBXL_ARGO_TIMEOUT * 1000;
+    sdss->xswait.callback = argo_xswait_cb;
+    ret = libxl__xswait_start(gc, &sdss->xswait);
+    if (ret) goto out;
 
     return;
 
 out:
     assert(ret);
     spawn_stubdom_pvqemu_cb(egc, &sdss->pvqemu, ret);
+}
+
+static void argo_xswait_cb(libxl__egc *egc, libxl__xswait_state *xswait,
+                           int rc, const char *p)
+{
+    libxl__stub_dm_spawn_state *sdss = CONTAINER_OF(xswait, *sdss, xswait);
+    STATE_AO_GC(sdss->dm.spawn.ao);
+    uint32_t dm_domid = sdss->pvqemu.guest_domid;
+    libxl_domain_config *const dm_config = &sdss->dm_config;
+    const int guest_domid = sdss->dm.guest_domid;
+
+    if (rc) {
+        if (rc == ERROR_TIMEDOUT)
+            LOGD(ERROR, guest_domid, "%s: xswait timed out", xswait->what);
+        else
+            LOGD(ERROR, guest_domid, "%s: xswait error (rc=%d)", xswait->what,
+                 rc);
+        goto out;
+    }
+
+    if (!p) {
+        LOGD(DEBUG, guest_domid,
+             "Unable to read argo-firewall-ready - keep waiting");
+        return;
+    }
+
+    if (strcmp(p, "1")) {
+        LOGD(WARN, guest_domid,
+             "Unexpected argo-firewall-ready value \"%s\" - keep waiting", p);
+        return;
+    }
+
+    LOGD(DEBUG, guest_domid, "argo firewall is ready");
+
+    libxl__xswait_stop(gc, xswait);
+    libxl__multidev_begin(ao, &sdss->multidev);
+    sdss->multidev.callback = spawn_stub_launch_dm;
+    libxl__add_disks(egc, ao, dm_domid, dm_config, &sdss->multidev);
+    libxl__multidev_prepared(egc, &sdss->multidev, rc);
+
+    return;
+
+ out:
+    libxl__xswait_stop(gc, xswait);
+    qmp_proxy_spawn_outcome(egc, sdss, rc);
 }
 
 static void spawn_stub_launch_dm(libxl__egc *egc,
