@@ -217,6 +217,9 @@ int compat_grant_table_op(
             break;
 
         case GNTTABOP_transfer:
+#ifndef CONFIG_GRANT_TABLE_EXOTIC
+            rc = -ENOSYS;
+#else
             for ( n = 0; n < COMPAT_ARG_XLAT_SIZE / sizeof(*nat.xfer) && i < count && rc == 0; ++i, ++n )
             {
                 if ( unlikely(__copy_from_guest_offset(&cmp.xfer, uop, i, 1)) )
@@ -248,6 +251,7 @@ int compat_grant_table_op(
                         rc = -EFAULT;
                 }
             }
+#endif
             break;
 
         case GNTTABOP_copy:
