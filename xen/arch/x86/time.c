@@ -1552,6 +1552,8 @@ static const char *__init wallclock_type_to_string(void)
     return "";
 }
 
+#undef USE_EFI_GET_TIME
+
 static int __init cf_check parse_wallclock(const char *arg)
 {
     wallclock_source = WALLCLOCK_UNSET;
@@ -1570,12 +1572,14 @@ static int __init cf_check parse_wallclock(const char *arg)
     }
     else if ( !strcmp("cmos", arg) )
         wallclock_source = WALLCLOCK_CMOS;
+#ifdef USE_EFI_GET_TIME
     else if ( !strcmp("efi", arg) )
         /*
          * Checking if run-time services are available must be done after
          * command line parsing.
          */
         wallclock_source = WALLCLOCK_EFI;
+#endif
     else
         return -EINVAL;
 
@@ -1597,11 +1601,13 @@ static void __init probe_wallclock(void)
         wallclock_source = WALLCLOCK_CMOS;
         return;
     }
+#ifdef USE_EFI_GET_TIME
     if ( efi_enabled(EFI_RS) && efi_get_time() )
     {
         wallclock_source = WALLCLOCK_EFI;
         return;
     }
+#endif
 
     panic("No usable wallclock found, probed:%s%s%s\n%s",
           !opt_cmos_rtc_probe && !efi_enabled(EFI_RS) ? " None" : "",
@@ -1624,6 +1630,9 @@ static unsigned long get_wallclock_time(void)
     case WALLCLOCK_CMOS:
         return cmos_rtc_read();
 
+    // Leaving this in to satisfy the switch, but wallclock_source
+    // should be impossible to set to WALLCLOCK_EFI with the other
+    // preprocessor guards
     case WALLCLOCK_EFI:
         return efi_get_time();
 
