@@ -1552,8 +1552,6 @@ static int libxl__build_device_model_args_new(libxl__gc *gc,
             flexarray_append(dm_args, GCSPRINTF("fd:%d",*dm_state_fd));
         }
     }
-    for (i = 0; b_info->extra && b_info->extra[i] != NULL; i++)
-        flexarray_append(dm_args, b_info->extra[i]);
 
     flexarray_append(dm_args, "-machine");
     switch (b_info->type) {
@@ -1810,6 +1808,8 @@ static int libxl__build_device_model_args_new(libxl__gc *gc,
             }
         }
     }
+    for (i = 0; b_info->extra && b_info->extra[i] != NULL; i++)
+        flexarray_append(dm_args, b_info->extra[i]);
     flexarray_append(dm_args, NULL);
     *args = (char **) flexarray_contents(dm_args);
     flexarray_append(dm_envs, NULL);
