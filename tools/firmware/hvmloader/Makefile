@@ -43,13 +43,13 @@ CIRRUSVGA_DEBUG ?= n
 
 ROMBIOS_DIR := ../rombios
 
-ifeq ($(CONFIG_ROMBIOS),y)
+# OpenXT seabios_load_roms() embeds VGABIOS arrays from roms.inc even when
+# rombios itself is disabled. Always define the VGA ROM paths for that path.
 STDVGA_ROM    := ../vgabios/VGABIOS-lgpl-latest.bin
 ifeq ($(CIRRUSVGA_DEBUG),y)
 CIRRUSVGA_ROM := ../vgabios/VGABIOS-lgpl-latest.cirrus.debug.bin
 else
 CIRRUSVGA_ROM := ../vgabios/VGABIOS-lgpl-latest.cirrus.bin
-endif
 endif
 
 ROMS := 
@@ -59,9 +59,12 @@ ifeq ($(CONFIG_ROMBIOS),y)
 OBJS += 32bitbios_support.o rombios.o
 CFLAGS += -DENABLE_ROMBIOS
 ROMBIOS_ROM := $(ROMBIOS_DIR)/BIOS-bochs-latest
-ROMS += $(ROMBIOS_ROM) $(STDVGA_ROM) $(CIRRUSVGA_ROM)
+ROMS += $(ROMBIOS_ROM)
 DSDT_FILES += dsdt_anycpu.c dsdt_15cpu.c
 endif
+
+# Provide VGA option ROM images for seabios (and rombios) embedding in roms.inc
+ROMS += $(STDVGA_ROM) $(CIRRUSVGA_ROM)
 
 # Suppress the warning about LOAD segments with RWX permissions, as what we
 # build isn't a normal user-mode executable.
