@@ -25,6 +25,9 @@
 #include <regex.h>
 #include <limits.h>
 
+/* OpenXT: we use syslog */
+#include <syslog.h>
+
 #include <libxl.h>
 #include <libxl_utils.h>
 #include <libxlutil.h>
@@ -374,6 +377,8 @@ static void xl_ctx_free(void)
         free(lockfile);
         lockfile = NULL;
     }
+    /* OpenXT: we use syslog */
+    closelog();
 }
 
 int main(int argc, char **argv)
@@ -423,6 +428,11 @@ int main(int argc, char **argv)
         xtl_flags |= XTL_STDIOSTREAM_SHOW_DATE | XTL_STDIOSTREAM_SHOW_PID;
     logger = xtl_createlogger_stdiostream(stderr, minmsglevel, xtl_flags);
     if (!logger) exit(EXIT_FAILURE);
+    /* OpenXT: we use syslog, we could probably comment out the above. */
+    openlog("xl", LOG_CONS, LOG_USER);
+    /* OpenXT: xl writes to stderr, which can be a dangling pipe.  We don't
+     * want that terminating the process, so ignore it. */
+    signal(SIGPIPE, SIG_IGN);
 
     xl_ctx_alloc();
 

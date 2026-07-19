@@ -43,27 +43,6 @@ static const char *qemu_xen_path(libxl__gc *gc)
     return QEMU_XEN_PATH;
 }
 
-static int libxl__create_qemu_logfile(libxl__gc *gc, char *name)
-{
-    char *logfile;
-    int rc, logfile_w;
-
-    rc = libxl_create_logfile(CTX, name, &logfile);
-    if (rc) return rc;
-
-    logfile_w = open(logfile, O_WRONLY|O_CREAT|O_APPEND, 0644);
-
-    if (logfile_w < 0) {
-        LOGE(ERROR, "unable to open Qemu logfile: %s", logfile);
-        free(logfile);
-        return ERROR_FAIL;
-    }
-
-    free(logfile);
-
-    return logfile_w;
-}
-
 /*
  *  userlookup_helper_getpwnam(libxl__gc*, const char *user,
  *                             struct passwd **pwd_r);
@@ -2372,7 +2351,7 @@ static void spawn_qmp_proxy(libxl__egc *egc,
     const char *dom_path = libxl__xs_get_dompath(gc, dm_domid);
     char **args;
     int nr = 0;
-    int rc, logfile_w, null;
+    int rc, null;
 
     if (access(STUBDOM_QMP_PROXY_PATH, X_OK) < 0) {
         LOGED(ERROR, guest_domid, "qmp proxy %s is not executable", STUBDOM_QMP_PROXY_PATH);
@@ -2401,12 +2380,6 @@ static void spawn_qmp_proxy(libxl__egc *egc,
     args[nr++] = NULL;
     assert(nr == arraysize);
 
-    logfile_w = libxl__create_qemu_logfile(gc, GCSPRINTF("qmp-proxy-%s",
-                                                         sdss->dm_config.c_info.name));
-    if (logfile_w < 0) {
-        rc = logfile_w;
-        goto out;
-    }
     null = open("/dev/null", O_RDWR);
     if (null < 0) {
         LOGED(ERROR, guest_domid, "unable to open /dev/null");
@@ -2419,15 +2392,13 @@ static void spawn_qmp_proxy(libxl__egc *egc,
         goto out_close;
     if (!rc) { /* inner child */
         setsid();
-        libxl__exec(gc, null, null, logfile_w, STUBDOM_QMP_PROXY_PATH, args, NULL);
+        libxl__exec(gc, null, null, null, STUBDOM_QMP_PROXY_PATH, args, NULL);
         /* unreachable */
     }
 
     rc = 0;
 
 out_close:
-    if (logfile_w >= 0)
-        close(logfile_w);
     if (null >= 0)
         close(null);
 out:
@@ -2649,11 +2620,10 @@ void libxl__spawn_local_dm(libxl__egc *egc, libxl__dm_spawn_state *dmss)
     STATE_AO_GC(dmss->spawn.ao);
 
     libxl_domain_config *guest_config = dmss->guest_config;
-    const libxl_domain_create_info *c_info = &guest_config->c_info;
     const libxl_domain_build_info *b_info = &guest_config->b_info;
     int rc;
     const char *dm;
-    int logfile_w = -1, null = -1;
+    int null = -1;
     int qmp_probe_fd = -1;
     bool probe_spawned = false;
 
@@ -2683,12 +2653,6 @@ void libxl__spawn_local_dm(libxl__egc *egc, libxl__dm_spawn_state *dmss)
     if (b_info->device_model_version
         == LIBXL_DEVICE_MODEL_VERSION_QEMU_XEN) {
 
-        logfile_w = libxl__create_qemu_logfile(
-            gc, GCSPRINTF("qemu-probe-%s", c_info->name));
-        if (logfile_w < 0) {
-            rc = logfile_w;
-            goto out;
-        }
         null = open("/dev/null", O_RDONLY);
         if (null < 0) {
             LOGED(ERROR, domid, "unable to open /dev/null");
@@ -2739,7 +2703,7 @@ void libxl__spawn_local_dm(libxl__egc *egc, libxl__dm_spawn_state *dmss)
             goto out;
         if (!rc) { /* inner child */
             setsid();
-            libxl__exec(gc, null, logfile_w, logfile_w, dm, exec_args, NULL);
+            libxl__exec(gc, null, null, null, dm, exec_args, NULL);
         }
         probe_spawned = true;
     } else {
@@ -2752,8 +2716,6 @@ out:
         close(qmp_probe_fd);
     if (null >= 0)
         close(null);
-    if (logfile_w >= 0)
-        close(logfile_w);
     if (rc || !probe_spawned)
         device_model_launch(egc, dmss, rc);
 }
@@ -2879,10 +2841,9 @@ static void device_model_launch(libxl__egc *egc,
     STATE_AO_GC(dmss->spawn.ao);
     libxl_ctx *ctx = CTX;
     libxl_domain_config *guest_config = dmss->guest_config;
-    const libxl_domain_create_info *c_info = &guest_config->c_info;
     const libxl_domain_build_info *b_info = &guest_config->b_info;
     char *path;
-    int logfile_w, null;
+    int null;
     char **args, **arg, **envs;
     int dm_state_fd = -1;
 
@@ -2930,12 +2891,6 @@ static void device_model_launch(libxl__egc *egc,
     path = DEVICE_MODEL_XS_PATH(gc, LIBXL_TOOLSTACK_DOMID, domid, "");
     xs_mkdir(ctx->xsh, XBT_NULL, path);
 
-    logfile_w = libxl__create_qemu_logfile(gc, GCSPRINTF("qemu-dm-%s",
-                                                         c_info->name));
-    if (logfile_w < 0) {
-        rc = logfile_w;
-        goto out;
-    }
     null = open("/dev/null", O_RDONLY);
     if (null < 0) {
         LOGED(ERROR, domid, "unable to open /dev/null");
@@ -2994,14 +2949,13 @@ static void device_model_launch(libxl__egc *egc,
             if (rc)
                 _exit(-1);
         }
-        libxl__exec(gc, null, logfile_w, logfile_w, dm, args, envs);
+        libxl__exec(gc, null, null, null, dm, args, envs);
     }
 
     rc = 0;
 
 out_close:
     if (null >= 0) close(null);
-    if (logfile_w >= 0) close(logfile_w);
 out:
     if (dm_state_fd >= 0) close(dm_state_fd);
     if (rc)
@@ -3343,7 +3297,7 @@ void libxl__spawn_qemu_xenpv_backend(libxl__egc *egc,
     flexarray_t *dm_args, *dm_envs;
     char **args, **envs;
     const char *dm;
-    int logfile_w, null = -1, rc;
+    int null = -1, rc;
     uint32_t domid = dmss->guest_domid;
 
     dmss_init(dmss);
@@ -3369,11 +3323,6 @@ void libxl__spawn_qemu_xenpv_backend(libxl__egc *egc,
 
     envs = (char **) flexarray_contents(dm_envs);
 
-    logfile_w = libxl__create_qemu_logfile(gc, GCSPRINTF("qdisk-%u", domid));
-    if (logfile_w < 0) {
-        rc = logfile_w;
-        goto out;
-    }
     null = open("/dev/null", O_RDONLY);
     if (null < 0) {
        rc = ERROR_FAIL;
@@ -3406,13 +3355,12 @@ void libxl__spawn_qemu_xenpv_backend(libxl__egc *egc,
         goto out;
     if (!rc) { /* inner child */
         setsid();
-        libxl__exec(gc, null, logfile_w, logfile_w, dm, args, envs);
+        libxl__exec(gc, null, null, null, dm, args, envs);
     }
 
     rc = 0;
 out:
     dmss_dispose(gc, dmss);
-    if (logfile_w >= 0) close(logfile_w);
     if (null >= 0) close(null);
     /* callback on error only, success goes via dmss->spawn.*_cb */
     if (rc) dmss->callback(egc, dmss, rc);
