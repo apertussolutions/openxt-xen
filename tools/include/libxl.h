@@ -1944,6 +1944,12 @@ static inline int libxl_domain_reboot_0x041200(libxl_ctx *ctx,
 #define libxl_domain_reboot libxl_domain_reboot_0x041200
 #endif
 
+int libxl_domain_sleep(libxl_ctx *ctx, uint32_t domid,
+                        const libxl_asyncop_how *ao_how)
+                        LIBXL_EXTERNAL_CALLERS_ONLY;
+int libxl_domain_hibernate(libxl_ctx *ctx, uint32_t domid,
+                        const libxl_asyncop_how *ao_how)
+                        LIBXL_EXTERNAL_CALLERS_ONLY;
 int libxl_domain_destroy(libxl_ctx *ctx, uint32_t domid,
                          const libxl_asyncop_how *ao_how)
                          LIBXL_EXTERNAL_CALLERS_ONLY;
